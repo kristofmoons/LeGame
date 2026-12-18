@@ -10,61 +10,52 @@
     <title>Runner - Infinite Side Scroller</title>
 </head>
 <body>
-    <!-- Rotate screen prompt for portrait mode -->
     <div id="rotate-screen">
-        <div class="rotate-icon">📱</div>
+        <div class="rotate-icon">Rotate</div>
         <h2>Please Rotate Your Device</h2>
-        <p>This game is best played in landscape mode</p>
+        <p>This game is best played in landscape mode.</p>
     </div>
 
-    <!-- Democracy explosion overlay -->
-    <div id="democracy-overlay">
-        <h1>🦅 DEMOCRACY! 🦅</h1>
-    </div>
+    <main class="game-container">
+        <canvas id="gameCanvas" aria-label="Runner game"></canvas>
 
-    <!-- Boss UI overlay -->
-    <div id="boss-ui">
-        <div class="boss-warning">⚠️ BOSS ATTACK ⚠️</div>
-        <div class="boss-timer-container">
-            <span class="boss-timer-label">TIME LEFT:</span>
-            <span id="boss-timer">15</span>s
-        </div>
-        <div class="boss-hint">Collect a 💣 and touch the boss!</div>
-    </div>
-
-    <div class="game-container">
         <div class="ui-overlay">
-            <div class="score-display">
-                <span id="score">0</span>
+            <div>
+                <div class="score-display">Score: <span id="score">0</span></div>
+                <div class="high-score-display">Best: <span id="high-score">0</span></div>
             </div>
-            <div id="powerup-display" class="powerup-display">
-                💣 500KG
-            </div>
-            <div class="high-score-display">
-                Best: <span id="high-score">0</span>
-            </div>
+            <div id="powerup-display" class="powerup-display">NUKE READY</div>
         </div>
-        
-        <canvas id="gameCanvas"></canvas>
-        
-        <div id="start-screen" class="screen">
-            <h1>🏃 Runner</h1>
-            <p class="instructions">
-                <strong>PC:</strong> SPACE/UP to jump, DOWN to duck<br>
-                <strong>Mobile:</strong> Tap top to jump, tap bottom to duck
-            </p>
-            <button id="start-btn" class="game-btn">START GAME</button>
-            <p class="high-score-text">High Score: <span id="menu-high-score">0</span></p>
-        </div>
-        
-        <div id="game-over-screen" class="screen hidden">
-            <h1>Game Over!</h1>
-            <p class="final-score">Score: <span id="final-score">0</span></p>
-            <p class="new-record hidden" id="new-record">🎉 New Record!</p>
-            <button id="restart-btn" class="game-btn">PLAY AGAIN</button>
-        </div>
-    </div>
 
-    <script src="game.js" type="text/javascript"></script>
+        <section id="start-screen" class="screen">
+            <h1>Runner</h1>
+            <p class="instructions">
+                <strong>Keyboard:</strong> SPACE/UP to jump, DOWN to duck<br>
+                <strong>Touch:</strong> tap the upper area to jump, lower area to duck
+            </p>
+            <button id="start-btn" class="game-btn" type="button">Start Game</button>
+            <p class="high-score-text">High Score: <span id="menu-high-score">0</span></p>
+        </section>
+
+        <section id="game-over-screen" class="screen hidden">
+            <h1>Game Over</h1>
+            <p class="final-score">Score: <span id="final-score">0</span></p>
+            <p id="new-record" class="new-record hidden">New record!</p>
+            <button id="restart-btn" class="game-btn" type="button">Play Again</button>
+        </section>
+
+        <div id="boss-ui">
+            <div class="boss-warning">BOSS INCOMING</div>
+            <div class="boss-timer-container">
+                <span class="boss-timer-label">Time</span>
+                <span id="boss-timer">15</span>
+            </div>
+            <p id="boss-hint" class="boss-hint">Watch for the attack cue.</p>
+        </div>
+
+        <div id="democracy-overlay" aria-hidden="true"><h1>DEMOCRACY!</h1></div>
+    </main>
+
+    <script src="game.js"></script>
 </body>
 </html>

@@ -53,6 +53,11 @@ let bossActive = false;
 let bossPlane = null;
 let bossTimer = 0;
 let bossTimeLimit = 15 * 60; // 15 seconds at 60fps
+let bossAttacks = [];
+let bossAttackTimer = 0;
+let bossAttackWarning = 0;
+let bossAttackType = 'jump';
+let bossAttackIndex = 0;
 let bossesDefeated = 0;
 const BOSS_SCORES = [1000, 5000, 10000]; // Scores at which boss appears
 let lastBossScore = 0; // Track which boss we've triggered
@@ -98,9 +103,9 @@ const platformColors = ['#27ae60', '#2980b9', '#8e44ad'];
 // Platform levels - FIXED for fullscreen (use pixels from ground, not percentages)
 // These are pixel offsets from the ground
 const PLATFORM_LEVELS = {
-    low: { offset: 80, variance: 20 },     // Easy jump from ground (80-100px above ground)
-    mid: { offset: 140, variance: 30 },    // Medium height (140-170px above ground)
-    high: { offset: 200, variance: 40 },   // High platforms (200-240px above ground)
+    low: { offset: 70, variance: 10 },
+    mid: { offset: 105, variance: 10 },
+    high: { offset: 130, variance: 5 },
 };
 
 // ============ COINS ============
@@ -447,6 +452,11 @@ function resetGame() {
     bossActive = false;
     bossPlane = null;
     bossTimer = 0;
+    bossAttacks = [];
+    bossAttackTimer = 0;
+    bossAttackWarning = 0;
+    bossAttackType = 'jump';
+    bossAttackIndex = 0;
     bossesDefeated = 0;
     lastBossScore = 0;
     
@@ -535,17 +545,24 @@ function checkBossSpawn() {
 
 function spawnBoss(atScore) {
     const { width, height } = getDisplaySize();
+    const bossWidth = Math.max(0, Math.min(200, width - player.x - player.width - 40));
+    const targetX = Math.max(width - bossWidth - 20, player.x + player.width + 20);
     
     bossActive = true;
     bossTimer = bossTimeLimit;
+    bossAttacks = [];
+    bossAttackTimer = 90;
+    bossAttackWarning = 0;
+    bossAttackIndex = 0;
+    bossAttackType = 'jump';
     
     // Spawn the evil boss plane
     bossPlane = {
         x: width + 100,
         y: height * 0.3,
-        width: 200,
+        width: bossWidth,
         height: 80,
-        targetX: width - 250, // Where it will hover
+        targetX,
         color: '#2c3e50',
         isBoss: true,
         style: 'boss_plane',
@@ -561,102 +578,127 @@ function spawnBoss(atScore) {
     // Show boss warning
     spawnAnnouncementPlane('⚠️ BOSS INCOMING! ⚠️');
     showBossUI();
+    updateBossHint('Watch for the attack cue.');
     
     // Spawn nukes immediately to give player a chance
     spawnBossNukes();
 }
 
 function spawnBossNukes() {
+    if (hasNuke || nukes.length > 0) return;
+
     const { width, height } = getDisplaySize();
     const groundY = height - 100;
-    
-    // Spawn 3-4 nukes on platforms at different levels during boss
-    const levels = ['low', 'mid', 'high'];
-    
-    levels.forEach((levelKey, index) => {
-        // Spawn a nuke at EACH level during boss (max 4)
-        if (nukes.length < 4) {
-            const level = PLATFORM_LEVELS[levelKey];
-            const platformY = groundY - level.offset - Math.random() * level.variance;
-            const platformWidth = 400 + Math.random() * 200; // Longer platforms for boss
-            const startX = width + 100 + index * 350;
-            
-            // Create platform for the nuke
-            platforms.push({
-                x: startX,
-                y: platformY,
-                width: platformWidth,
-                height: 18,
-                color: '#e74c3c', // Red to indicate urgency
-                level: levelKey,
-                passed: false
-            });
-            
-            // Spawn nuke on this platform
-            nukes.push({
-                x: startX + platformWidth * 0.5,
-                y: platformY - 40,
-                collected: false
-            });
-        }
+
+    const level = PLATFORM_LEVELS.low;
+    const platformY = groundY - level.offset - Math.random() * level.variance;
+    const platformX = width + 120;
+    const platformWidth = 170;
+
+    platforms.push({
+        x: platformX,
+        y: platformY,
+        width: platformWidth,
+        height: 18,
+        color: '#e74c3c',
+        level: 'low',
+        passed: false
     });
-    
-    // Also spawn one on ground level
-    if (nukes.length < 4) {
-        nukes.push({
-            x: width + 200,
-            y: groundY - 50,
-            collected: false
-        });
-    }
+    nukes.push({
+        x: platformX + platformWidth / 2,
+        y: platformY - 40,
+        collected: false
+    });
+    nukes.push({
+        x: width + 420,
+        y: groundY - 50,
+        collected: false
+    });
+}
+
+function spawnBossAttack() {
+    const { width, height } = getDisplaySize();
+    const groundY = height - 100;
+    const isJumpAttack = bossAttackType === 'jump';
+
+    bossAttacks.push({
+        x: Math.max(bossPlane.x, player.x + player.width + 140),
+        y: isJumpAttack ? groundY - 24 : groundY - PLAYER_NORMAL_HEIGHT - 3,
+        width: 48,
+        height: isJumpAttack ? 22 : 26,
+        speed: Math.max(8, gameSpeed + 4),
+        type: bossAttackType
+    });
+    bossAttackTimer = 150;
+    updateBossHint('Dodge the next attack.');
 }
 
 function updateBoss() {
     if (!bossActive || !bossPlane) return;
     const { width, height } = getDisplaySize();
+    const targetX = Math.max(width - bossPlane.width - 20, player.x + player.width + 20);
     // Entry animation
     if (bossPlane.entryPhase) {
         bossPlane.x -= 6;
-        if (bossPlane.x <= width - bossPlane.width - 20) {
-            bossPlane.x = width - bossPlane.width - 20;
+        if (bossPlane.x <= targetX) {
+            bossPlane.x = targetX;
             bossPlane.entryPhase = false;
             bossPlane.baseY = bossPlane.y;
         }
     } else {
         // Stay at right edge, move up and down to cover most of the screen
-        bossPlane.x = width - bossPlane.width - 20;
+        bossPlane.x = targetX;
         bossPlane.y = 40 + Math.sin(frameCount * 0.07) * (height - bossPlane.height - 160) / 2;
     }
     // Update timer
     bossTimer--;
     updateBossTimerUI();
     // Spawn more nukes during boss fight (every 2 seconds)
-    if (bossTimer % 120 === 0 && bossTimer > 0 && nukes.length < 3 && !hasNuke) {
+    if (bossTimer % 120 === 0 && bossTimer > 0 && nukes.length === 0 && !hasNuke) {
         spawnBossNukes();
     }
-    // Time's up - auto-use nuke if available, else game over
+
+    if (bossAttackWarning > 0) {
+        bossAttackWarning--;
+        if (bossAttackWarning === 0) {
+            spawnBossAttack();
+        }
+    } else {
+        bossAttackTimer--;
+        if (bossAttackTimer <= 0) {
+            bossAttackType = bossAttackIndex % 2 === 0 ? 'jump' : 'duck';
+            bossAttackIndex++;
+            bossAttackWarning = 42;
+            updateBossHint(bossAttackType === 'jump' ? 'JUMP! Low attack incoming!' : 'DUCK! High attack incoming!');
+        }
+    }
+
+    // The boss retreats if the player survives the encounter.
     if (bossTimer <= 0) {
         if (hasNuke) {
             triggerDemocracy(bossPlane);
-        } else {
-            createParticles(player.x + player.width / 2, player.y + player.height / 2, player.color);
-            endGame();
+            return;
         }
+        retreatBoss();
     }
-    // Check collision with boss (unavoidable)
-    if (checkCollision(player, bossPlane)) {
-        if (hasNuke) {
-            triggerDemocracy(bossPlane);
-        } else {
-            createParticles(player.x + player.width / 2, player.y + player.height / 2, player.color);
-            endGame();
-        }
-    }
+}
+
+function retreatBoss() {
+    obstacles = obstacles.filter(obstacle => obstacle !== bossPlane);
+    bossActive = false;
+    bossPlane = null;
+    bossAttacks = [];
+    bossesDefeated++;
+    score += 300;
+    scoreDisplay.textContent = score;
+    hideBossUI();
+    spawnAnnouncementPlane('BOSS RETREATED! +300');
 }
 
 function defeatBoss() {
     bossActive = false;
     bossPlane = null;
+    bossAttacks = [];
     bossesDefeated++;
     
     // Big score bonus
@@ -695,6 +737,29 @@ function updateBossTimerUI() {
             timerEl.style.animation = 'none';
         }
     }
+}
+
+function updateBossHint(message) {
+    const hintEl = document.getElementById('boss-hint');
+    if (hintEl) hintEl.textContent = message;
+}
+
+function renderBossAttacks() {
+    bossAttacks.forEach(attack => {
+        const pulse = Math.sin(frameCount * 0.3) * 3;
+        ctx.save();
+        ctx.shadowColor = attack.type === 'jump' ? '#ff7b00' : '#ff1744';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = attack.type === 'jump' ? '#ff7b00' : '#ff1744';
+        ctx.beginPath();
+        ctx.ellipse(attack.x + attack.width / 2, attack.y + attack.height / 2, attack.width / 2, attack.height / 2 + pulse, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff3b0';
+        ctx.beginPath();
+        ctx.ellipse(attack.x + attack.width / 2, attack.y + attack.height / 2, attack.width / 4, attack.height / 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
 }
 
 function renderBossPlane(boss) {
@@ -887,116 +952,41 @@ function spawnObstacle() {
         });
         lastObstacleX = width + 50;
     } else {
-        // Platform system (50% chance) - spawn MULTIPLE LEVELS at once
-        const levels = Object.keys(PLATFORM_LEVELS);
-        
-        // Decide how many levels to spawn (2-3 levels at once for more vertical gameplay!)
-        const numLevelsToSpawn = 2 + Math.floor(Math.random() * 2); // 2 or 3 levels always!
-        const levelsToSpawn = [];
-        
-        // Always include at least low and one other level for accessibility
-        levelsToSpawn.push('low');
-        
-        // 70% chance to also include mid level
-        if (Math.random() < 0.7) {
-            levelsToSpawn.push('mid');
-        }
-        
-        // 50% chance to also include high level
-        if (Math.random() < 0.5 && levelsToSpawn.length < numLevelsToSpawn) {
-            levelsToSpawn.push('high');
-        }
-        
-        // Fill remaining slots with random levels
-        const shuffledLevels = [...levels].sort(() => Math.random() - 0.5);
-        for (const lvl of shuffledLevels) {
-            if (levelsToSpawn.length < numLevelsToSpawn && !levelsToSpawn.includes(lvl)) {
-                levelsToSpawn.push(lvl);
-            }
-        }
-        
-        let furthestX = width + 50;
-        
-        // Spawn platforms at each selected level
-        levelsToSpawn.forEach((levelKey, levelIndex) => {
-            const level = PLATFORM_LEVELS[levelKey];
-            // Calculate platform Y using pixel offset from ground
-            const platformY = groundY - level.offset - Math.random() * level.variance;
-            
-            // Stagger the start positions slightly for visual variety
-            let currentX = width + 50 + levelIndex * 100;
-            
-            // Create platform segments for this level - MUCH LONGER
-            const numSegments = 2 + Math.floor(Math.random() * 3); // 2-4 segments per level
-            
-            for (let i = 0; i < numSegments; i++) {
-                const segmentWidth = 400 + Math.random() * 300; // 400-700px per segment
-                const platformHeight = 18;
-                
-                platforms.push({
-                    x: currentX,
-                    y: platformY,
-                    width: segmentWidth,
-                    height: platformHeight,
-                    color: platformColors[Math.floor(Math.random() * platformColors.length)],
-                    level: levelKey,
-                    passed: false
-                });
-                
-                // Spawn coins on platform - FEWER coins
-                if (Math.random() < 0.5) { // 50% chance for coin
-                    coins.push({
-                        x: currentX + segmentWidth * 0.5,
-                        y: platformY - 25,
-                        collected: false
-                    });
-                }
-                
-                // Maybe spawn an enemy on platform (20% chance, not on first segment)
-                if (Math.random() < 0.2 && i > 0 && i < numSegments - 1) {
-                    const enemyType = groundObstacles[Math.floor(Math.random() * groundObstacles.length)];
-                    obstacles.push({
-                        x: currentX + segmentWidth * 0.5 + Math.random() * segmentWidth * 0.3,
-                        y: platformY - enemyType.height,
-                        width: enemyType.width,
-                        height: enemyType.height,
-                        color: enemyType.color,
-                        type: 'ground',
-                        style: enemyType.style,
-                        passed: false,
-                        onGround: false,
-                        platformY: platformY
-                    });
-                }
-                
-                // Spawn nuke - MUCH INCREASED spawn rate!
-                // 25% normally after 300 score, 50% during boss fight
-                // Can spawn on ANY segment
-                const nukeChance = bossActive ? 0.5 : 0.25; // 50% during boss, 25% normally
-                const minScoreForNuke = bossActive ? 0 : 300; // No minimum during boss
-                if (score >= minScoreForNuke && Math.random() < nukeChance && nukes.length === 0 && !hasNuke) {
-                    nukes.push({
-                        x: currentX + 80,
-                        y: platformY - 40,
-                        collected: false
-                    });
-                }
-                
-                currentX += segmentWidth;
-                
-                // Add gap between segments
-                if (i < numSegments - 1) {
-                    const gapWidth = 80 + Math.random() * 60; // 80-140px gap
-                    currentX += gapWidth;
-                }
-            }
-            
-            if (currentX > furthestX) {
-                furthestX = currentX;
-            }
+        const levelKey = Math.random() < 0.7 ? 'low' : 'mid';
+        const level = PLATFORM_LEVELS[levelKey];
+        const platformX = width + 50;
+        const platformWidth = 150 + Math.random() * 40;
+        const platformY = groundY - level.offset - Math.random() * level.variance;
+
+        platforms.push({
+            x: platformX,
+            y: platformY,
+            width: platformWidth,
+            height: 18,
+            color: platformColors[Math.floor(Math.random() * platformColors.length)],
+            level: levelKey,
+            passed: false
         });
-        
-        lastObstacleX = furthestX;
+
+        if (Math.random() < 0.4) {
+            coins.push({
+                x: platformX + platformWidth / 2,
+                y: platformY - 25,
+                collected: false
+            });
+        }
+
+        const nukeChance = bossActive ? 0.5 : 0.25;
+        const minScoreForNuke = bossActive ? 0 : 300;
+        if (score >= minScoreForNuke && Math.random() < nukeChance && nukes.length === 0 && !hasNuke) {
+            nukes.push({
+                x: platformX + platformWidth / 2,
+                y: platformY - 40,
+                collected: false
+            });
+        }
+
+        lastObstacleX = platformX + platformWidth;
     }
 }
 
@@ -1096,7 +1086,7 @@ function update() {
         }
         
         // Check collision
-        if (checkCollision(player, obstacle)) {
+        if (!obstacle.isBoss && checkCollision(player, obstacle)) {
             // Try to use nuke (democracy!)
             if (!triggerDemocracy(obstacle)) {
                 // No nuke - game over
@@ -1105,6 +1095,19 @@ function update() {
             }
         }
     });
+
+    let hitByBossAttack = false;
+    bossAttacks.forEach(attack => {
+        attack.x -= attack.speed;
+        if (!hitByBossAttack && checkCollision(player, attack)) {
+            hitByBossAttack = true;
+        }
+    });
+    bossAttacks = bossAttacks.filter(attack => attack.x + attack.width > -50);
+    if (hitByBossAttack && gameState === 'playing') {
+        createParticles(player.x + player.width / 2, player.y + player.height / 2, player.color);
+        endGame();
+    }
     
     // Update platforms
     platforms.forEach((platform) => {
@@ -1706,6 +1709,8 @@ function render() {
         }
     });
     
+    renderBossAttacks();
+
     // Draw player
     const px = player.x;
     const py = player.y;
